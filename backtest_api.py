@@ -131,28 +131,36 @@ async def run_backtest(
     else:
         chosen_strategy = strategy_map.get(strategy, MomentumStrategy)
 
-    # Create and run backtest
-    backtest = Backtest(
-        csv_dir=csv_dir,
-        symbol_list=symbol_list,
-        initial_capital=initial_capital,
-        heartbeat=0.0,
-        start_date=start_date,
-        data_handler=HistoricCSVDataHandler,
-        execution_handler=SimulatedExecutionHandler,
-        portfolio=Portfolio,
-        strategy=chosen_strategy,
-        execution_kwargs=execution_kwargs
-    )
+    # Create and run backtest; engine errors (often from custom code) go back as JSON for the UI
+    try:
+        backtest = Backtest(
+            csv_dir=csv_dir,
+            symbol_list=symbol_list,
+            initial_capital=initial_capital,
+            heartbeat=0.0,
+            start_date=start_date,
+            data_handler=HistoricCSVDataHandler,
+            execution_handler=SimulatedExecutionHandler,
+            portfolio=Portfolio,
+            strategy=chosen_strategy,
+            execution_kwargs=execution_kwargs
+        )
 
-    # Special handling for MultiStrategy
-    if strategy == "multi":
-        detector = RegimeDetector(backtest.data_handler)
-        backtest.strategy.regime_detector = detector
-        backtest.strategy.add_strategy(MomentumStrategy(backtest.data_handler, backtest.events), regimes=['TRENDING', 'HIGH_VOL'])
-        backtest.strategy.add_strategy(MeanReversionStrategy(backtest.data_handler, backtest.events), regimes=['RANGING', 'HIGH_VOL'])
+        # Special handling for MultiStrategy
+        if strategy == "multi":
+            detector = RegimeDetector(backtest.data_handler)
+            backtest.strategy.regime_detector = detector
+            backtest.strategy.add_strategy(MomentumStrategy(backtest.data_handler, backtest.events), regimes=['TRENDING', 'HIGH_VOL'])
+            backtest.strategy.add_strategy(MeanReversionStrategy(backtest.data_handler, backtest.events), regimes=['RANGING', 'HIGH_VOL'])
 
-    backtest.simulate_trading()
-    
+        backtest.simulate_trading()
+    except Exception as e:
+        import traceback
+        return {"error": str(e), "traceback": traceback.format_exc()}
+
     # Return JSON summary for the dashboard
     return backtest.get_summary_json()
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8000)
